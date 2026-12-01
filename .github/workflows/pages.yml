@@ -1,0 +1,46 @@
+name: Publish EPAL question bank
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: epal-pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PDF indexer dependencies
+        run: pip install requests beautifulsoup4 pymupdf
+      - name: Enrich catalogue from source archive
+        run: python tools/enrich.py
+        timeout-minutes: 10
+        continue-on-error: true
+      - name: Prepare static site
+        run: |
+          mkdir -p _site
+          cp index.html style.css app.js data.js _site/
+          if [ -f import-report.json ]; then cp import-report.json _site/; fi
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
